@@ -793,6 +793,9 @@ func (r *Runner) builtinCode(ctx context.Context, pos syntax.Pos, name string, a
 			delete(r.alias, name)
 		}
 
+        case "umask" : {
+
+        }
 	case "trap":
 		fp := flagParser{remaining: args}
 		callback := "-"
