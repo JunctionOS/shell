@@ -33,7 +33,7 @@ func main() {
 }
 
 func runAll() error {
-	r, err := interp.New(interp.Interactive(true), interp.StdIO(os.Stdin, os.Stdout, os.Stderr))
+	r, err := interp.New(interp.Interactive(true), interp.StdIO(os.Stdin, os.Stdout, os.Stderr), interp.Params(flag.Args()[1:]...))
 	if err != nil {
 		return err
 	}
@@ -47,12 +47,8 @@ func runAll() error {
 		}
 		return run(r, os.Stdin, "")
 	}
-	for _, path := range flag.Args() {
-		if err := runPath(r, path); err != nil {
-			return err
-		}
-	}
-	return nil
+
+	return runPath(r, flag.Args()[0]);
 }
 
 func run(r *interp.Runner, reader io.Reader, name string) error {
