@@ -81,6 +81,41 @@ type CallHandlerFunc func(ctx context.Context, args []string) ([]string, error)
 // Any other error will halt the Runner.
 type ExecHandlerFunc func(ctx context.Context, args []string) error
 
+func FullExec(ctx context.Context, args []string) error {
+	hc := HandlerCtx(ctx)
+	path, err := LookPathDir(hc.Dir, hc.Env, args[0])
+	if err != nil {
+		fmt.Fprintln(hc.Stderr, err)
+		return NewExitStatus(127)
+	}
+
+	if hc.Dir != "" {
+		if err := os.Chdir(hc.Dir); err != nil {
+			fmt.Fprintln(hc.Stderr, err)
+			return err
+		}
+	}
+
+	// Redirect stdin, stdout, and stderr if specified
+	if stdinFile, ok := hc.Stdin.(*os.File); ok && stdinFile != nil {
+		if err := syscall.Dup2(int(stdinFile.Fd()), int(os.Stdin.Fd())); err != nil {
+			return err
+		}
+	}
+	if stdoutFile, ok := hc.Stdout.(*os.File); ok && stdoutFile != nil {
+		if err := syscall.Dup2(int(stdoutFile.Fd()), int(os.Stdout.Fd())); err != nil {
+			return err
+		}
+	}
+	if stderrFile, ok := hc.Stderr.(*os.File); ok && stderrFile != nil {
+		if err := syscall.Dup2(int(stderrFile.Fd()), int(os.Stderr.Fd())); err != nil {
+			return err
+		}
+	}
+	return syscall.Exec(path, args, execEnv(hc.Env))
+
+}
+
 // DefaultExecHandler returns the [ExecHandlerFunc] used by default.
 // It finds binaries in PATH and executes them.
 // When context is cancelled, an interrupt signal is sent to running processes.

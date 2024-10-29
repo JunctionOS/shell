@@ -106,6 +106,8 @@ type Runner struct {
 
 	usedNew bool
 
+	isSubshell bool
+
 	// rand is used mainly to generate temporary files.
 	rand *rand.Rand
 
@@ -190,6 +192,7 @@ func New(opts ...RunnerOption) (*Runner, error) {
 		openHandler:    DefaultOpenHandler(),
 		readDirHandler: DefaultReadDirHandler2(),
 		statHandler:    DefaultStatHandler(),
+		isSubshell:     false,
 	}
 	r.dirStack = r.dirBootstrap[:0]
 	// turn "on" the default Bash options
@@ -706,6 +709,7 @@ func (r *Runner) Reset() {
 		origStdin:  r.origStdin,
 		origStdout: r.origStdout,
 		origStderr: r.origStderr,
+		isSubshell: r.isSubshell,
 
 		// emptied below, to reuse the space
 		Vars:     r.Vars,
@@ -857,6 +861,7 @@ func (r *Runner) Subshell() *Runner {
 		usedNew:        r.usedNew,
 		exit:           r.exit,
 		lastExit:       r.lastExit,
+		isSubshell:     true,
 
 		origStdout: r.origStdout, // used for process substitutions
 	}

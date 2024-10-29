@@ -434,8 +434,13 @@ func (r *Runner) builtinCode(ctx context.Context, pos syntax.Pos, name string, a
 			break
 		}
 		r.exitShell(ctx, 1)
-		r.exec(ctx, args)
-		return r.exit
+		if r.isSubshell {
+			r.exec(ctx, args)
+			return r.exit
+		} else {
+			FullExec(r.handlerCtx(ctx), args)
+			return 127
+		}
 	case "command":
 		show := false
 		fp := flagParser{remaining: args}
