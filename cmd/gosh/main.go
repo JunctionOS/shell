@@ -1,4 +1,4 @@
-// Copyright (c) 2017, Daniel Martí <mvdan@mvdan.cc>
+	// Copyright (c) 2017, Daniel Martí <mvdan@mvdan.cc>
 // See LICENSE for licensing information
 
 // gosh is a proof of concept shell built on top of [interp].
@@ -33,21 +33,36 @@ func main() {
 }
 
 func runAll() error {
-	r, err := interp.New(interp.Interactive(true), interp.StdIO(os.Stdin, os.Stdout, os.Stderr), interp.Params(flag.Args()[1:]...))
-	if err != nil {
-		return err
-	}
 
 	if *command != "" {
+		r, err := interp.New(interp.Interactive(true), interp.StdIO(os.Stdin, os.Stdout, os.Stderr))
+		if err != nil {
+			return err
+		}
 		return run(r, strings.NewReader(*command), "")
 	}
 	if flag.NArg() == 0 {
+		r, err := interp.New(interp.Interactive(true), interp.StdIO(os.Stdin, os.Stdout, os.Stderr))
+		if err != nil {
+			return err
+		}
 		if term.IsTerminal(int(os.Stdin.Fd())) {
 			return runInteractive(r, os.Stdin, os.Stdout, os.Stderr)
 		}
 		return run(r, os.Stdin, "")
 	}
 
+	params := []string{}
+	if len(flag.Args()) > 1 {
+		params = flag.Args()[1:]
+	}
+
+	os.Setenv("BASH_SOURCE", flag.Args()[0])
+
+	r, err := interp.New(interp.Interactive(true), interp.StdIO(os.Stdin, os.Stdout, os.Stderr), interp.Params(params...))
+	if err != nil {
+		return err
+	}
 	return runPath(r, flag.Args()[0]);
 }
 
