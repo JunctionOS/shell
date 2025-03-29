@@ -1367,6 +1367,11 @@ var runTests = []runTest{
 		"f() { echo 1; }; { sleep 0.01; f; } & f() { echo 2; }; wait",
 		"1\n",
 	},
+	// The parent and child shells should not cause data races when setting env vars.
+	{
+		"for n in {0..9}; do { inner=val; } & echo $inner; done",
+		"\n\n\n\n\n\n\n\n\n\n",
+	},
 
 	// bash test
 	{
