@@ -443,7 +443,7 @@ func (r *Runner) cmd(ctx context.Context, cm syntax.Command) {
 				r.setErr(err)
 				return
 			}
-			r2 := r.subshell(false)
+			r2 := r.subshell(true)
 			r2.stdout = pw
 			if cm.Op == syntax.PipeAll {
 				r2.stderr = pw
