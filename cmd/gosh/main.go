@@ -57,11 +57,17 @@ func runAll() error {
 		params = flag.Args()[1:]
 	}
 
+	if os.Getenv("GOSH_DEBUG") != "" {
+		fmt.Fprintln(os.Stderr, "gosh: script mode, args:", flag.Args())
+	}
 	os.Setenv("BASH_SOURCE", flag.Args()[0])
 
 	r, err := interp.New(interp.Interactive(true), interp.StdIO(os.Stdin, os.Stdout, os.Stderr), interp.Params(params...))
 	if err != nil {
 		return err
+	}
+	if os.Getenv("GOSH_DEBUG") != "" {
+		fmt.Fprintln(os.Stderr, "gosh: interp ready, running", flag.Args()[0])
 	}
 	return runPath(r, flag.Args()[0]);
 }
@@ -70,6 +76,9 @@ func run(r *interp.Runner, reader io.Reader, name string) error {
 	prog, err := syntax.NewParser().Parse(reader, name)
 	if err != nil {
 		return err
+	}
+	if os.Getenv("GOSH_DEBUG") != "" {
+		fmt.Fprintln(os.Stderr, "gosh: parsed", name)
 	}
 	r.Reset()
 	ctx := context.Background()
@@ -82,6 +91,9 @@ func runPath(r *interp.Runner, path string) error {
 		return err
 	}
 	defer f.Close()
+	if os.Getenv("GOSH_DEBUG") != "" {
+		fmt.Fprintln(os.Stderr, "gosh: opened", path)
+	}
 	return run(r, f, path)
 }
 

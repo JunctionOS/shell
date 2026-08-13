@@ -438,8 +438,18 @@ func (r *Runner) builtinCode(ctx context.Context, pos syntax.Pos, name string, a
 			r.exec(ctx, args)
 			return r.exit
 		} else {
-			FullExec(r.handlerCtx(ctx), args)
-			return 127
+			err := FullExec(r.handlerCtx(ctx), args)
+			// FullExec only returns when the image was not replaced --
+			// e.g. under Junction, where real execve is unavailable and
+			// the program ran as a child instead. Propagate its status
+			// rather than a blanket 127.
+			if code, ok := IsExitStatus(err); ok {
+				return int(code)
+			}
+			if err != nil {
+				return 127
+			}
+			return 0
 		}
 	case "command":
 		show := false

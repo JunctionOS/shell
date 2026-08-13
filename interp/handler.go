@@ -5,6 +5,7 @@ package interp
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -112,8 +113,35 @@ func FullExec(ctx context.Context, args []string) error {
 			return err
 		}
 	}
-	return syscall.Exec(path, args, execEnv(hc.Env))
-
+	// Junction (the LibOS gosh usually runs under) cannot service a guest
+	// execve today -- and it does not fail cleanly: the whole runtime
+	// ABORTS ("signal delivered while in Junction syscall handler"), so a
+	// try-then-fallback is impossible. Real execve is therefore opt-in via
+	// GOSH_REAL_EXEC=1; the default runs the program as a child and adopts
+	// its exit status. Not a true image replacement (gosh lingers as the
+	// parent), but entrypoint scripts ending in `exec "$@"` behave
+	// correctly either way.
+	if os.Getenv("GOSH_REAL_EXEC") != "" {
+		err = syscall.Exec(path, args, execEnv(hc.Env))
+		fmt.Fprintf(hc.Stderr, "gosh: exec failed (%v); running as child\n", err)
+	}
+	cmd := exec.Cmd{
+		Path:   path,
+		Args:   args,
+		Env:    execEnv(hc.Env),
+		Stdin:  os.Stdin,
+		Stdout: os.Stdout,
+		Stderr: os.Stderr,
+	}
+	if err := cmd.Run(); err != nil {
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) {
+			return NewExitStatus(uint8(exitErr.ExitCode()))
+		}
+		fmt.Fprintln(hc.Stderr, err)
+		return NewExitStatus(126)
+	}
+	return NewExitStatus(0)
 }
 
 // DefaultExecHandler returns the [ExecHandlerFunc] used by default.
