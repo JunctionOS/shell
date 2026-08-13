@@ -213,12 +213,9 @@ func New(opts ...RunnerOption) (*Runner, error) {
 
 	if r.writeEnv == nil {
 		r.writeEnv = &overlayEnviron{parent: r.Env}
-		fmt.Println("x1");
 	}
 
 	if !r.writeEnv.Get("BASH_SOURCE").IsSet() {
-				fmt.Println("x2");
-
 		r.setVar("BASH_SOURCE", nil, expand.Variable{
 			Kind:     expand.Indexed,
 			ReadOnly: true,
