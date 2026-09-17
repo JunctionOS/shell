@@ -20,7 +20,24 @@ import (
 
 var command = flag.String("c", "", "command to be executed")
 
+// glibc's system() and popen() run `/bin/sh -c -- CMD`, and POSIX says `--`
+// ends the options so that the first operand after it is the command string.
+// Go's flag package has no notion of that: it hands "--" to -c as its value
+// and the caller gets `"--": executable file not found in $PATH`. Drop a `--`
+// that sits between a bare -c and the command it would otherwise swallow.
+func dropOptionTerminatorAfterC(args []string) []string {
+	out := make([]string, 0, len(args))
+	for i := 0; i < len(args); i++ {
+		if args[i] == "--" && i > 0 && args[i-1] == "-c" {
+			continue
+		}
+		out = append(out, args[i])
+	}
+	return out
+}
+
 func main() {
+	os.Args = append(os.Args[:1], dropOptionTerminatorAfterC(os.Args[1:])...)
 	flag.Parse()
 	err := runAll()
 	if e, ok := interp.IsExitStatus(err); ok {
