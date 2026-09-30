@@ -1,0 +1,69 @@
+package main
+
+import (
+	"errors"
+	"os/exec"
+	"path/filepath"
+	"syscall"
+	"testing"
+	"time"
+)
+
+func buildGosh(t *testing.T) string {
+	bin := filepath.Join(t.TempDir(), "gosh")
+	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
+		t.Fatalf("go build: %v\n%s", err, out)
+	}
+	return bin
+}
+
+// exec runs its program as a child; a signal sent to gosh reaches the program,
+// and gosh exits with the program's status.
+func TestExecForwardsSignals(t *testing.T) {
+	gosh := buildGosh(t)
+	cmd := exec.Command(gosh, "-c", `exec sh -c 'trap "exit 7" TERM; echo ready; while :; do sleep 0.05; done'`)
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	buf := make([]byte, 6)
+	if _, err := out.Read(buf); err != nil {
+		t.Fatal(err)
+	}
+	cmd.Process.Signal(syscall.SIGTERM)
+	var exitErr *exec.ExitError
+	if err := cmd.Wait(); !errors.As(err, &exitErr) || exitErr.ExitCode() != 7 {
+		t.Fatalf("want exit 7, got %v", err)
+	}
+}
+
+// A program killed by a signal kills gosh with the same signal.
+func TestExecPropagatesSignalDeath(t *testing.T) {
+	gosh := buildGosh(t)
+	cmd := exec.Command(gosh, "-c", `exec sh -c 'echo ready; while :; do sleep 0.05; done'`)
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	buf := make([]byte, 6)
+	if _, err := out.Read(buf); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(50 * time.Millisecond)
+	cmd.Process.Signal(syscall.SIGTERM)
+	err = cmd.Wait()
+	var exitErr *exec.ExitError
+	if !errors.As(err, &exitErr) {
+		t.Fatalf("want a signal death, got %v", err)
+	}
+	ws := exitErr.Sys().(syscall.WaitStatus)
+	if !ws.Signaled() || ws.Signal() != syscall.SIGTERM {
+		t.Fatalf("want SIGTERM death, got %v", ws)
+	}
+}

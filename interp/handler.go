@@ -12,6 +12,7 @@ import (
 	"io/ioutil"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -133,15 +134,49 @@ func FullExec(ctx context.Context, args []string) error {
 		Stdout: os.Stdout,
 		Stderr: os.Stderr,
 	}
-	if err := cmd.Run(); err != nil {
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) {
-			return NewExitStatus(uint8(exitErr.ExitCode()))
-		}
+	if err := cmd.Start(); err != nil {
 		fmt.Fprintln(hc.Stderr, err)
 		return NewExitStatus(126)
 	}
-	return NewExitStatus(0)
+	// Stand in for the replaced image: signals go to the program, and a
+	// program killed by a signal kills gosh with it.
+	sigs := make(chan os.Signal, 8)
+	signal.Notify(sigs, forwardedSignals...)
+	done := make(chan struct{})
+	go func() {
+		for {
+			select {
+			case sig := <-sigs:
+				cmd.Process.Signal(sig)
+			case <-done:
+				return
+			}
+		}
+	}()
+	err = cmd.Wait()
+	close(done)
+	signal.Stop(sigs)
+	if err == nil {
+		return NewExitStatus(0)
+	}
+	var exitErr *exec.ExitError
+	if !errors.As(err, &exitErr) {
+		fmt.Fprintln(hc.Stderr, err)
+		return NewExitStatus(126)
+	}
+	if ws, ok := exitErr.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
+		signal.Reset(ws.Signal())
+		syscall.Kill(os.Getpid(), ws.Signal())
+		return NewExitStatus(uint8(128 + ws.Signal()))
+	}
+	return NewExitStatus(uint8(exitErr.ExitCode()))
+}
+
+// Signals an exec'd program would have received itself. SIGURG is the Go
+// runtime's preemption signal and SIGCHLD is gosh's own.
+var forwardedSignals = []os.Signal{
+	syscall.SIGHUP, syscall.SIGINT, syscall.SIGQUIT, syscall.SIGTERM,
+	syscall.SIGUSR1, syscall.SIGUSR2, syscall.SIGWINCH, syscall.SIGALRM,
 }
 
 // DefaultExecHandler returns the [ExecHandlerFunc] used by default.
