@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"syscall"
@@ -65,5 +66,19 @@ func TestExecPropagatesSignalDeath(t *testing.T) {
 	ws := exitErr.Sys().(syscall.WaitStatus)
 	if !ws.Signaled() || ws.Signal() != syscall.SIGTERM {
 		t.Fatalf("want SIGTERM death, got %v", ws)
+	}
+}
+
+// A script's arguments are positional parameters even when they look like
+// options: entrypoints get `--appendonly yes`.
+func TestScriptArgsWithDashes(t *testing.T) {
+	gosh := buildGosh(t)
+	script := filepath.Join(t.TempDir(), "s.sh")
+	if err := os.WriteFile(script, []byte(`echo "$#:$1:$2"`), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.Command(gosh, script, "--appendonly", "yes").CombinedOutput()
+	if err != nil || string(out) != "2:--appendonly:yes\n" {
+		t.Fatalf("got %q, %v", out, err)
 	}
 }

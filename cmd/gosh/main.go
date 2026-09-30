@@ -79,7 +79,7 @@ func runAll() error {
 	}
 	os.Setenv("BASH_SOURCE", flag.Args()[0])
 
-	r, err := interp.New(interp.Interactive(true), interp.StdIO(os.Stdin, os.Stdout, os.Stderr), interp.Params(params...))
+	r, err := interp.New(interp.Interactive(true), interp.StdIO(os.Stdin, os.Stdout, os.Stderr), interp.Params(append([]string{"--"}, params...)...))
 	if err != nil {
 		return err
 	}
