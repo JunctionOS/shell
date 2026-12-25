@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -134,7 +135,7 @@ func FullExec(ctx context.Context, args []string) error {
 		Stdout: os.Stdout,
 		Stderr: os.Stderr,
 	}
-	if err := cmd.Start(); err != nil {
+	if err := startCmd(&cmd); err != nil {
 		fmt.Fprintln(hc.Stderr, err)
 		return NewExitStatus(126)
 	}
@@ -172,6 +173,16 @@ func FullExec(ctx context.Context, args []string) error {
 	return NewExitStatus(uint8(exitErr.ExitCode()))
 }
 
+// Junction does not support concurrent vfork, and Go no longer serialises
+// forkExec. Start returns once the child has exec'd.
+var startMu sync.Mutex
+
+func startCmd(cmd *exec.Cmd) error {
+	startMu.Lock()
+	defer startMu.Unlock()
+	return cmd.Start()
+}
+
 // Signals an exec'd program would have received itself. SIGURG is the Go
 // runtime's preemption signal and SIGCHLD is gosh's own.
 var forwardedSignals = []os.Signal{
@@ -206,7 +217,7 @@ func DefaultExecHandler(killTimeout time.Duration) ExecHandlerFunc {
 			Stderr: hc.Stderr,
 		}
 
-		err = cmd.Start()
+		err = startCmd(&cmd)
 		if err == nil {
 			if done := ctx.Done(); done != nil {
 				go func() {
