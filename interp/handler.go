@@ -15,6 +15,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -134,14 +135,22 @@ func FullExec(ctx context.Context, args []string) error {
 		Stdout: os.Stdout,
 		Stderr: os.Stderr,
 	}
+	// The child can be ready before Start returns. Leave SIG_IGN in
+	// place until the child has inherited it.
+	sigs := make(chan os.Signal, len(forwardedSignals))
+	startup := forwardedSignals
+	active := slices.DeleteFunc(startup[:], signal.Ignored)
+	if len(active) != 0 {
+		signal.Notify(sigs, active...)
+	}
 	if err := cmd.Start(); err != nil {
+		signal.Stop(sigs)
 		fmt.Fprintln(hc.Stderr, err)
 		return NewExitStatus(126)
 	}
-	// Stand in for the replaced image: signals go to the program, and a
-	// program killed by a signal kills gosh with it.
-	sigs := make(chan os.Signal, 8)
-	signal.Notify(sigs, forwardedSignals...)
+	if len(active) != len(forwardedSignals) {
+		signal.Notify(sigs, forwardedSignals[:]...)
+	}
 	done := make(chan struct{})
 	go func() {
 		for {
@@ -173,7 +182,7 @@ func FullExec(ctx context.Context, args []string) error {
 
 // Signals an exec'd program would have received itself. SIGURG is the Go
 // runtime's preemption signal and SIGCHLD is gosh's own.
-var forwardedSignals = []os.Signal{
+var forwardedSignals = [...]os.Signal{
 	syscall.SIGHUP, syscall.SIGINT, syscall.SIGQUIT, syscall.SIGTERM,
 	syscall.SIGUSR1, syscall.SIGUSR2, syscall.SIGWINCH, syscall.SIGALRM,
 }

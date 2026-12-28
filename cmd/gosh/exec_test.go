@@ -43,6 +43,16 @@ func TestExecForwardsSignals(t *testing.T) {
 	}
 }
 
+func TestExecInheritsIgnoredSignals(t *testing.T) {
+	gosh := buildGosh(t)
+	cmd := exec.Command("sh", "-c", `trap '' HUP INT; exec "$@"`, "sh", gosh, "-c",
+		`exec sh -c 'kill -HUP $$; kill -INT $$; exit 7'`)
+	var exitErr *exec.ExitError
+	if err := cmd.Run(); !errors.As(err, &exitErr) || exitErr.ExitCode() != 7 {
+		t.Fatalf("want exit 7, got %v", err)
+	}
+}
+
 // A program killed by a signal kills gosh with the same signal.
 func TestExecPropagatesSignalDeath(t *testing.T) {
 	gosh := buildGosh(t)
