@@ -165,8 +165,7 @@ func FullExec(ctx context.Context, args []string) error {
 		return NewExitStatus(126)
 	}
 	if ws, ok := exitErr.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
-		signal.Reset(ws.Signal())
-		syscall.Kill(os.Getpid(), ws.Signal())
+		raiseExecSignal(ws.Signal())
 		return NewExitStatus(uint8(128 + ws.Signal()))
 	}
 	return NewExitStatus(uint8(exitErr.ExitCode()))

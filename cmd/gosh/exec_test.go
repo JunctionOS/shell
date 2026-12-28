@@ -1,10 +1,12 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"syscall"
 	"testing"
 	"time"
@@ -66,6 +68,25 @@ func TestExecPropagatesSignalDeath(t *testing.T) {
 	ws := exitErr.Sys().(syscall.WaitStatus)
 	if !ws.Signaled() || ws.Signal() != syscall.SIGTERM {
 		t.Fatalf("want SIGTERM death, got %v", ws)
+	}
+}
+
+func TestExecPropagatesUSR1Death(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("Linux signal delivery")
+	}
+	gosh := buildGosh(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, gosh, "-c", `exec sh -c 'kill -USR1 $$'`)
+	err := cmd.Run()
+	var exitErr *exec.ExitError
+	if !errors.As(err, &exitErr) {
+		t.Fatalf("want a signal death, got %v", err)
+	}
+	ws := exitErr.Sys().(syscall.WaitStatus)
+	if !ws.Signaled() || ws.Signal() != syscall.SIGUSR1 {
+		t.Fatalf("want SIGUSR1 death, got %v", ws)
 	}
 }
 
